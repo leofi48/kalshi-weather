@@ -116,9 +116,19 @@ def main(argv=None):
                 placed += run_longshot_paper(kalshi, ledger, todo, replace(cfg, contracts=size))
             else:
                 print(f"{n}: no city is at {cfg.hour}:00 local right now")
+        from .maker import MAKER, run_maker_paper        # forward paper test, sized on its own
+        size = a.contracts or brain.contracts(MAKER.name, 0.97)
+        if size == 0:
+            print(f"{MAKER.name}: stopped by the brain ({brain.status(MAKER.name)}); skipping")
+        else:
+            todo = due_cities(cities, MAKER.hour) if a.scheduled else cities
+            if todo:
+                run_maker_paper(kalshi, ledger, todo, replace(MAKER, contracts=size))
         print(f"\n{len(placed)} longshot paper trade(s) placed.")
     elif a.cmd == "settle":
         from .longshot import settle_open
+        from .maker import fill_resting
+        print(f"{fill_resting(kalshi, ledger)} maker order(s) filled or expired.")
         print(f"{settle_open(kalshi, ledger)} trade(s) settled.")
     elif a.cmd == "brain":
         brain = Brain(ledger)
@@ -126,7 +136,7 @@ def main(argv=None):
             brain.revive(a.revive)
             print(f"{a.revive} revived")
         rows, alerts = [], []
-        for n in sorted(set(VARIANTS) | set(ledger.strategies())):
+        for n in sorted(set(VARIANTS) | {"maker_5pm"} | set(ledger.strategies())):
             status, est, alert = brain.review(n)
             if alert:
                 alerts.append(alert)

@@ -51,17 +51,32 @@ class Ledger:
                                (ticker, strategy)).fetchone() is not None
 
     def record(self, city: str, s: Signal, forecast: float | None = None,
-               strategy: str = "model") -> int:
+               strategy: str = "model", status: str = "open") -> int:
         cur = self.db.execute(
             "INSERT INTO trades (opened_at, city, ticker, event_ticker, side, price, contracts,"
-            " fee, prob, edge, forecast, strategy) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            " fee, prob, edge, forecast, strategy, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (datetime.now(timezone.utc).isoformat(), city, s.ticker, s.event_ticker, s.side,
-             s.price, s.contracts, s.fee, s.prob, s.edge, forecast, strategy))
+             s.price, s.contracts, s.fee, s.prob, s.edge, forecast, strategy, status))
         self.db.commit()
         return cur.lastrowid
 
     def open_trades(self) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM trades WHERE status='open'").fetchall()
+
+    def resting_trades(self) -> list[sqlite3.Row]:
+        """Paper maker orders that have not traded yet."""
+        return self.db.execute("SELECT * FROM trades WHERE status='resting'").fetchall()
+
+    def fill(self, trade_id: int, contracts: int, fee: float) -> None:
+        """A resting maker order traded: it becomes an open position of `contracts`."""
+        self.db.execute("UPDATE trades SET status='open', contracts=?, fee=?, edge=? WHERE id=?",
+                        (contracts, fee, round(-fee / contracts, 4), trade_id))
+        self.db.commit()
+
+    def expire(self, trade_id: int) -> None:
+        """A resting maker order that never traded; ignored by P&L, brain and dashboard."""
+        self.db.execute("UPDATE trades SET status='expired' WHERE id=?", (trade_id,))
+        self.db.commit()
 
     def settle(self, trade_id: int, result: str) -> float:
         t = self.db.execute("SELECT * FROM trades WHERE id=?", (trade_id,)).fetchone()

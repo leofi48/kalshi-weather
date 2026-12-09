@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 from .longshot import VARIANTS
 
 # Backtest reference (180 days, 7 cities, after fees): cents per contract and 90% CI.
-BACKTEST = {"longshot_5pm": (1.09, 0.70, 1.47)}
+BACKTEST = {"longshot_5pm": (1.09, 0.70, 1.47),
+            "maker_5pm": (2.15, 1.37, 2.80)}     # experiment #23, 95% CI; holdout unconfirmed
 TRADES_NEEDED = 1500          # rough count before a ~0.5c edge is distinguishable from zero
 SLOTS = 8                     # categorical palette slots, assigned in fixed order
 
@@ -230,9 +231,9 @@ One strategy: at 5pm local the day before, bet against brackets priced at 1–4�
     for k, v in tiles:
         h.append(f'<div class="tile"><div class="k">{_esc(k)}</div><div class="v">{_esc(v)}</div></div>')
     h.append('</div><h2>Cumulative P&amp;L</h2><div class="card"><ul class="legend">')
-    for n in STRATEGIES:
+    for n in names:
         h.append(f'<li><span class="sw" style="background:{color[n]}"></span>{_esc(n.replace("longshot_", ""))}</li>')
-    h.append(f'</ul>{_chart(rows, STRATEGIES, color)}</div>')
+    h.append(f'</ul>{_chart(rows, names, color)}</div>')
 
     h.append("""<h2>Variants</h2><div class="card"><table><thead><tr><th>Variant</th><th>Trades</th>
 <th>Open</th><th>Settled</th><th>Losses</th><th>P&amp;L</th><th>Edge vs market</th><th>¢ / contract</th>
@@ -292,7 +293,7 @@ def build(ledger_path: str, out_path: str, repo_url: str = "") -> int:
     pb = p_best({n: e for n, (st, e, _) in reviews.items() if st != "killed"})
     brain = [{"strategy": n, "status": st, "settled": e.trades, "post_c": 100 * e.post_mean,
               "post_sd_c": 100 * e.post_sd, "p_pos": e.p_positive, "p_best": pb.get(n, 0.0),
-              "size": br.sized(n, 0.97, STRATEGIES)} for n, (st, e, _) in reviews.items()]
+              "size": br.sized(n, 0.97, STRATEGIES) if n in STRATEGIES else br.contracts(n, 0.97)} for n, (st, e, _) in reviews.items()]
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     with open(out_path, "w") as f:
         f.write(render(rows, repo_url=repo_url, brain=brain))

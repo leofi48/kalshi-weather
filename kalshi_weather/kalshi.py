@@ -210,6 +210,31 @@ class KalshiClient:
     def orderbook(self, ticker: str) -> dict:
         return book_quotes(self._get(f"/markets/{ticker}/orderbook"))
 
+    def trades(self, ticker: str, min_ts: int | None = None, max_ts: int | None = None) -> list[dict]:
+        """Public trade tape for one market: ts, yes_price ($), count, taker_side ('yes'/'no')."""
+        from datetime import datetime
+        out, cursor = [], None
+        while True:
+            params = {"ticker": ticker, "limit": 1000}
+            if min_ts:
+                params["min_ts"] = min_ts
+            if max_ts:
+                params["max_ts"] = max_ts
+            if cursor:
+                params["cursor"] = cursor
+            data = self._get("/markets/trades", params) or {}
+            for t in data.get("trades", []):
+                ts = t.get("created_time")
+                out.append({
+                    "ts": datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp() if ts else 0.0,
+                    "yes_price": _price(t, "yes_price"),
+                    "count": float(t.get("count_fp") or t.get("count") or 0),
+                    "taker_side": t.get("taker_side") or t.get("taker_outcome_side"),
+                })
+            cursor = data.get("cursor")
+            if not cursor or not data.get("trades"):
+                return sorted(out, key=lambda x: x["ts"])
+
     def historical_cutoff(self) -> str | None:
         """ISO time before which settled markets live only under /historical."""
         if self._cutoff is None:
